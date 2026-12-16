@@ -854,10 +854,21 @@ document.addEventListener("input",e=>{
   const t=e.target;
   if(t.classList.contains("money")){const n=parseMoney(t.value);t.value=n?fmt(n):""}
   if(t.id==="lq"){S.q=t.value;renderList()}
+  if(t.dataset.need!==undefined){clearTimeout(needT);needT=setTimeout(()=>setNeed(t.dataset.need,t.value,true),400)}
 });
+/* Tổng phải chi: cập nhật "Còn phải chi" ngay khi đang gõ, giữ con trỏ trong ô */
+let needT;
+function setNeed(cid,raw,keepFocus){
+  clearTimeout(needT);
+  const v=parseMoney(raw);ensureProj(S.pid);
+  if((S.budget[S.pid][cid]||0)===v)return;
+  if(v)S.budget[S.pid][cid]=v;else delete S.budget[S.pid][cid];
+  saveBudget();render();
+  if(keepFocus){const el=document.querySelector(`[data-need="${CSS.escape(cid)}"]`);if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length)}}
+}
 document.addEventListener("change",e=>{
   const t=e.target;
-  if(t.dataset.need!==undefined){const v=parseMoney(t.value);ensureProj(S.pid);if(v)S.budget[S.pid][t.dataset.need]=v;else delete S.budget[S.pid][t.dataset.need];saveBudget();render()}
+  if(t.dataset.need!==undefined)setNeed(t.dataset.need,t.value,false);
   else if(t.dataset.catname!==undefined){const c=catOf(t.dataset.catname),v=t.value.trim().toUpperCase();if(c&&v&&v!==c.name){c.name=v;saveCats();render();toast("Đã đổi tên.")}else t.value=c?c.name:""}
   else if(t.id==="lcat"){S.listCat=t.value;renderList()}
   else if(t.id==="projSel")switchProj(t.value);
