@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Sổ Xây Nhà</title>
-<meta name="apple-mobile-web-app-title" content="Sổ Xây Nhà">
-<meta name="application-name" content="Sổ Xây Nhà">
+<title>Sổ Thu Chi</title>
+<meta name="apple-mobile-web-app-title" content="Sổ Thu Chi">
+<meta name="application-name" content="Sổ Thu Chi">
 <meta name="theme-color" content="#1C1C1F">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap">
 <style>
-/* Giao diện tối kiểu bảng điều khiển: đầu trang có logo + chọn nhà, thanh tab, thẻ số liệu, ô thao tác nhanh, bảng */
+/* Giao diện tối kiểu bảng điều khiển: đầu trang có logo + chọn dự án, thanh tab, thẻ số liệu, ô thao tác nhanh, bảng */
 :root{
   --bg:#161618; --panel:#222225; --panel-2:#2A2A2E; --line:#34343A; --ink:#ECECEE; --muted:#9A9AA3;
   --orange:#F7913D; --orange-2:#F2662B; --blue:#4FA3E8; --green:#34C08A; --red:#F0565B; --yellow:#F5C23E;
@@ -217,12 +217,12 @@ tfoot .lbl{font-size:13px;letter-spacing:.06em;text-transform:uppercase}
     <div class="brand">
       <span id="logoBox"></span>
       <div class="brand-t">
-        <input class="proj" id="projName" value="Nhà của tôi" aria-label="Tên nhà" maxlength="80">
+        <input class="proj" id="projName" value="Dự án của tôi" aria-label="Tên dự án" maxlength="80">
         <div class="sub" id="projSub"></div>
       </div>
     </div>
     <div class="hdr-act">
-      <label class="sel"><span id="selIco"></span><select id="projSel" aria-label="Chọn nhà"></select></label>
+      <label class="sel"><span id="selIco"></span><select id="projSel" aria-label="Chọn dự án"></select></label>
       <button class="btn" data-act="addProj" id="btnAddProj"></button>
       <button class="btn" data-act="delProj" id="btnDelProj"></button>
       <span class="pill" id="status"><i></i><span>Đang tải…</span></span>
@@ -249,7 +249,7 @@ const DEFAULT_CATS=[
 ].map(([id,name,color])=>({id,name,color}));
 const COLORS=["#4FA3E8","#34C08A","#F5C23E","#C07A9B","#7A6BA8","#D9734A","#3E8FB0","#9DB34A","#E2A11B","#5B8C6E"];
 
-const LOGO=`<svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFA24A"/><stop offset="1" stop-color="#EE5A24"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#lg)"/><rect x="318" y="136" width="40" height="80" rx="6" fill="#fff"/><path d="M256 112 L414 248 L374 248 L374 386 Q374 404 356 404 L156 404 Q138 404 138 386 L138 248 L98 248 Z" fill="#fff" stroke="#fff" stroke-width="18" stroke-linejoin="round"/><g fill="none" stroke="#EE5A24" stroke-linecap="round"><circle cx="234" cy="330" r="38" stroke-width="22"/><path d="M276 238V368" stroke-width="22"/><path d="M248 266H292" stroke-width="13"/><path d="M190 390H298" stroke-width="12"/></g></svg>`;
+const LOGO=`<svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFA24A"/><stop offset="1" stop-color="#EE5A24"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#lg)"/><rect x="138" y="96" width="262" height="320" rx="30" fill="#FFD9BD"/><rect x="112" y="112" width="262" height="320" rx="30" fill="#fff"/><rect x="112" y="112" width="44" height="320" rx="22" fill="#FDE6D5"/><path d="M156 112v320" stroke="#F6C7A6" stroke-width="4"/><g fill="none" stroke="#EE5A24" stroke-linecap="round"><circle cx="248" cy="290" r="40" stroke-width="23"/><path d="M291 196V332" stroke-width="23"/><path d="M262 224H310" stroke-width="14"/><path d="M200 366H316" stroke-width="13"/></g></svg>`;
 
 const I=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const ICON={
@@ -276,7 +276,7 @@ const ICON={
 };
 
 /* ---------- trạng thái ---------- */
-const S={projects:[{id:"main",name:"Nhà của tôi"}],pid:"main",cats:DEFAULT_CATS.map(c=>({...c})),all:{},budget:{},
+const S={projects:[{id:"main",name:"Dự án của tôi"}],pid:"main",cats:DEFAULT_CATS.map(c=>({...c})),all:{},budget:{},
   view:"overview",cat:"cong-thau",editing:null,confirmDel:null,listCat:"",q:"",dialog:null};
 let mode="local",sheetUrl=null,sheetLast="",pollT=null;
 const saving={},dirty={};
@@ -325,7 +325,7 @@ function lsLoad(){
       if(Array.isArray(d.cats)&&d.cats.length)S.cats=d.cats;
     }else{
       const o=JSON.parse(localStorage.getItem(LS_OLD)||"null");
-      if(o){S.all={main:o.cats||{}};S.projects=[{id:"main",name:o.project||"Nhà của tôi"}]}
+      if(o){S.all={main:o.cats||{}};S.projects=[{id:"main",name:o.project||"Dự án của tôi"}]}
     }
   }catch(e){}
   S.projects.forEach(p=>ensureProj(p.id));
@@ -412,7 +412,7 @@ const TABS=[["overview","Tổng quan","grid"],["cat","Hạng mục","folder"],["
 function renderHeader(){
   const p=curProj();
   if(document.activeElement!==$("#projName"))$("#projName").value=p.name;
-  $("#projSub").textContent=`${S.cats.length} hạng mục · ${houseCount()} khoản chi · ${S.projects.length} nhà`;
+  $("#projSub").textContent=`${S.cats.length} hạng mục · ${houseCount()} khoản chi · ${S.projects.length} dự án`;
   $("#projSel").innerHTML=S.projects.map(x=>`<option value="${esc(x.id)}"${x.id===S.pid?" selected":""}>${esc(x.name||"Chưa đặt tên")}</option>`).join("");
   $("#btnDelProj").disabled=S.projects.length<2;
   $("#tabs").innerHTML=TABS.map(([id,l,ic])=>`<button class="tab" role="tab" data-tab="${id}" aria-selected="${S.view===id}">${ICON[ic]}${l}</button>`).join("");
@@ -430,7 +430,7 @@ function renderOverview(){
     <div class="stat"><div class="ico c-orange">${ICON.coin}</div><div class="body"><div class="lbl">Tổng phải chi</div><div class="val">${fmt(nd)}</div><div class="sm">${nd?"Theo dự toán "+S.cats.filter(c=>need(c.id)).length+" hạng mục":"Chưa nhập số phải chi"}</div></div></div>
     <div class="stat"><div class="ico c-blue">${ICON.wallet}</div><div class="body"><div class="lbl">Đã chi</div><div class="val">${fmt(sp)}</div><div class="sm">${n} khoản chi${nd?" · "+pct.toFixed(0)+"% phải chi":""}</div>${nd?`<div class="prog"><i style="width:${pct}%"></i></div>`:""}</div></div>
     <div class="stat"><div class="ico c-red">${ICON.warn}</div><div class="body"><div class="lbl">Còn phải chi</div><div class="val ${rem?"t-red":""}">${fmt(rem)}</div><div class="sm">${short_?short_+" hạng mục chưa chi đủ":"Không còn khoản phải chi"}</div></div></div>
-    <div class="stat"><div class="ico c-green">${ICON.chart}</div><div class="body"><div class="lbl">Đã chi tất cả các nhà</div><div class="val">${fmt(allSp)}</div><div class="sm">${S.projects.length} nhà</div></div></div>
+    <div class="stat"><div class="ico c-green">${ICON.chart}</div><div class="body"><div class="lbl">Đã chi tất cả dự án</div><div class="val">${fmt(allSp)}</div><div class="sm">${S.projects.length} dự án</div></div></div>
   </section>
   <section class="tiles">
     <button class="tile" data-act="addExp"><span class="ico c-orange">${ICON.plus}</span>Thêm khoản chi</button>
@@ -540,9 +540,9 @@ function renderSettings(){
   const on=mode==="sheet";
   $("#main").innerHTML=`<div class="set-grid">
     <section class="panel">
-      <div class="ph"><div><h2>Đồng bộ Google Sheets</h2><div class="meta">${on?"Đang kết nối: máy tính, điện thoại và người nhà dùng chung số liệu.":"Chưa kết nối: số liệu chỉ lưu trên máy này."}</div></div></div>
+      <div class="ph"><div><h2>Đồng bộ Google Sheets</h2><div class="meta">${on?"Đang kết nối: máy tính, điện thoại và người cùng dùng thấy chung số liệu.":"Chưa kết nối: số liệu chỉ lưu trên máy này."}</div></div></div>
       <div class="set-body">${on?`
-        <p class="hint">Mở link dưới đây trên điện thoại hoặc gửi cho người nhà để dùng chung số liệu. Chỉ gửi cho người bạn tin tưởng: ai có link đều xem và sửa được.</p>
+        <p class="hint">Mở link dưới đây trên điện thoại hoặc gửi cho người cùng làm để dùng chung số liệu. Chỉ gửi cho người bạn tin tưởng: ai có link đều xem và sửa được.</p>
         <input class="f-in" id="shareLink" readonly value="${esc(shareLink())}">
         <div class="actions"><button class="btn pri" data-act="sheetCopy">${ICON.copy}Sao chép link</button><button class="btn danger" data-act="sheetOff">Ngắt kết nối trên máy này</button></div>`
       :`<p class="hint">Dán link Ứng dụng web lấy từ Google Apps Script (có dạng https://script.google.com/macros/s/…/exec).</p>
@@ -552,16 +552,16 @@ function renderSettings(){
       </div>
     </section>
     <section class="panel">
-      <div class="ph"><div><h2>Hạng mục chi</h2><div class="meta">Đổi tên, sắp xếp, thêm hoặc xóa hạng mục. Áp dụng cho tất cả các nhà.</div></div>
+      <div class="ph"><div><h2>Hạng mục chi</h2><div class="meta">Đổi tên, sắp xếp, thêm hoặc xóa hạng mục. Áp dụng cho tất cả dự án.</div></div>
         <div class="actions"><button class="btn pri" data-act="addCat">${ICON.plus}Thêm</button></div></div>
       <div class="set-body"><ul class="catlist">${S.cats.map((c,i)=>{const used=S.projects.some(p=>rowsOf(c.id,p.id).length);
         return`<li><span class="sw" style="background:${esc(c.color)}"></span><input class="f-in" data-catname="${esc(c.id)}" value="${esc(c.name)}" maxlength="60" aria-label="Tên hạng mục">
         <span class="actions" style="gap:2px;flex-wrap:nowrap"><button class="rowbtn" data-act="catUp" data-id="${esc(c.id)}" title="Lên"${i?"":" disabled"}>${ICON.arrowU}</button><button class="rowbtn" data-act="catDown" data-id="${esc(c.id)}" title="Xuống"${i<S.cats.length-1?"":" disabled"}>${ICON.arrowD}</button>
         <button class="rowbtn" data-act="delCat" data-id="${esc(c.id)}" title="${used?"Còn khoản chi, chưa xóa được":"Xóa"}"${used?" disabled":""}>${ICON.trash}</button></span></li>`}).join("")}</ul>
-        <p class="hint">Chỉ xóa được hạng mục chưa có khoản chi nào ở tất cả các nhà.</p></div>
+        <p class="hint">Chỉ xóa được hạng mục chưa có khoản chi nào ở tất cả dự án.</p></div>
     </section>
     <section class="panel">
-      <div class="ph"><div><h2>Sao lưu</h2><div class="meta">Tải file Excel gồm bảng tổng hợp và từng hạng mục của nhà đang chọn.</div></div></div>
+      <div class="ph"><div><h2>Sao lưu</h2><div class="meta">Tải file Excel gồm bảng tổng hợp và từng hạng mục của dự án đang chọn.</div></div></div>
       <div class="set-body"><div class="actions"><button class="btn" data-act="expAll">${ICON.dl}Xuất Excel tổng hợp</button></div></div>
     </section>
   </div>`;
@@ -580,8 +580,8 @@ function renderDialog(err){
     <label>Số tiền<input class="f-in money" id="dAmt" inputmode="numeric" placeholder="0"></label></div>`;
   else if(d.type==="cat"||d.type==="renameCat")body=`<h3>${d.type==="cat"?"Thêm hạng mục":"Đổi tên hạng mục"}</h3>
     <label>Tên hạng mục<input class="f-in" id="dName" maxlength="60" placeholder="Ví dụ: CHỐNG THẤM" value="${esc(d.type==="renameCat"?catOf(d.id).name:"")}"></label>`;
-  else if(d.type==="delProj")body=`<h3>Xóa nhà “${esc(curProj().name)}”?</h3>
-    <p class="hint">Toàn bộ ${houseCount()} khoản chi và số phải chi của nhà này sẽ bị xóa, không khôi phục được. Nên bấm “Xuất Excel” để sao lưu trước.</p>`;
+  else if(d.type==="delProj")body=`<h3>Xóa dự án “${esc(curProj().name)}”?</h3>
+    <p class="hint">Toàn bộ ${houseCount()} khoản chi và số phải chi của dự án này sẽ bị xóa, không khôi phục được. Nên bấm “Xuất Excel” để sao lưu trước.</p>`;
   else if(d.type==="delCat")body=`<h3>Xóa hạng mục “${esc(catOf(d.id).name)}”?</h3><p class="hint">Hạng mục này chưa có khoản chi nào.</p>`;
   const danger=d.type==="delProj"||d.type==="delCat";
   $("#overlay").innerHTML=`<div class="ov" id="ovBg"><form class="dlg" id="dlgForm" role="dialog" aria-modal="true" autocomplete="off">${body}
@@ -619,17 +619,17 @@ function renderDialogKeep(err){
 $("#overlay").addEventListener("click",e=>{if(e.target.id==="ovBg")closeDialog()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&S.dialog)closeDialog()});
 
-/* ---------- nhà ---------- */
+/* ---------- dự án ---------- */
 function switchProj(id){S.pid=id;ensureProj(id);S.editing=null;S.confirmDel=null;lsSave();render()}
 function addProj(){
-  const id=uid();S.projects.push({id,name:"Nhà "+(S.projects.length+1)});ensureProj(id);saveProjects(0);switchProj(id);
-  const n=$("#projName");n.focus();n.select();toast("Đã thêm nhà mới. Gõ tên nhà ở ô phía trên.");
+  const id=uid();S.projects.push({id,name:"Dự án "+(S.projects.length+1)});ensureProj(id);saveProjects(0);switchProj(id);
+  const n=$("#projName");n.focus();n.select();toast("Đã thêm dự án mới. Gõ tên dự án ở ô phía trên.");
 }
 async function deleteProj(){
   const id=S.pid,name=curProj().name,rest=S.projects.filter(p=>p.id!==id);
   if(mode==="sheet"){
     try{await sheetPost({del:[...S.cats.map(c=>docKey(id,c.id)),docKey(id,"phai-chi")],set:[{key:"projects",value:rest.map(({id,name})=>({id,name}))}]})}
-    catch(e){toast("Không xóa được nhà này. Kiểm tra kết nối mạng.");return}
+    catch(e){toast("Không xóa được dự án này. Kiểm tra kết nối mạng.");return}
   }
   S.projects=rest;delete S.all[id];delete S.budget[id];closeDialog();switchProj(rest[0].id);toast("Đã xóa "+name);
 }
@@ -784,8 +784,8 @@ $("#projName").addEventListener("input",e=>{curProj().name=e.target.value;$("#pr
 /* ---------- khởi động ---------- */
 $("#logoBox").innerHTML=LOGO;
 $("#selIco").innerHTML=ICON.home;
-$("#btnAddProj").innerHTML=ICON.plus+"Nhà";
-$("#btnDelProj").innerHTML=ICON.trash+"Nhà";
+$("#btnAddProj").innerHTML=ICON.plus+"Dự án";
+$("#btnDelProj").innerHTML=ICON.trash+"Dự án";
 $("#btnAddExp").innerHTML=ICON.plus+`<span class="hide-m">Thêm khoản chi</span><span class="show-m">Khoản chi</span>`;
 (function boot(){
   const m=location.hash.match(/^#ket-noi=(.+)$/);
