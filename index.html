@@ -311,9 +311,13 @@ const ICON={
 };
 
 /* ---------- trạng thái ---------- */
-const S={projects:[{id:"main",name:"Dự án của tôi"}],pid:"main",cats:DEFAULT_CATS.map(c=>({...c})),all:{},budget:{},
+const S={projects:[{id:"main",name:"Dự án của tôi"}],pid:"main",catsBy:{},all:{},budget:{},
   view:"overview",cat:"cong-thau",editing:null,confirmDel:null,listCat:"",q:"",dialog:null};
-const APP_VER="16/12/2026 (3)";
+/* Mỗi dự án có danh sách hạng mục riêng. S.cats = hạng mục của dự án đang chọn. */
+const cloneCats=list=>list.map(({id,name,color})=>({id,name,color}));
+function catsOf(pid){if(!Array.isArray(S.catsBy[pid])||!S.catsBy[pid].length)S.catsBy[pid]=cloneCats(DEFAULT_CATS);return S.catsBy[pid]}
+Object.defineProperty(S,"cats",{get(){return catsOf(S.pid)},set(v){S.catsBy[S.pid]=v}});
+const APP_VER="16/12/2026 (4)";
 const API_URL=String(window.SOTHUCHI_API||"").trim();
 let mode="local",sheetLast="",pollT=null,USERS=null;
 const saving={},dirty={};
@@ -333,7 +337,7 @@ function setStatus(kind,text){const el=$("#status");el.className="pill "+kind;el
 const curProj=()=>S.projects.find(p=>p.id===S.pid)||S.projects[0];
 function ensureProj(id){
   if(!S.all[id])S.all[id]={};
-  for(const c of S.cats)if(!Array.isArray(S.all[id][c.id]))S.all[id][c.id]=[];
+  for(const c of catsOf(id))if(!Array.isArray(S.all[id][c.id]))S.all[id][c.id]=[];
   if(!S.budget[id])S.budget[id]={};
   return S.all[id];
 }
@@ -342,24 +346,25 @@ const rowsOf=(cid,pid=S.pid)=>ensureProj(pid)[cid]||[];
 const spent=(cid,pid=S.pid)=>rowsOf(cid,pid).reduce((a,r)=>a+(r.amount||0),0);
 const need=(cid,pid=S.pid)=>(S.budget[pid]&&S.budget[pid][cid])||0;
 const remain=(cid,pid=S.pid)=>Math.max(need(cid,pid)-spent(cid,pid),0);
-const houseSpent=(pid=S.pid)=>S.cats.reduce((a,c)=>a+spent(c.id,pid),0);
-const houseNeed=(pid=S.pid)=>S.cats.reduce((a,c)=>a+need(c.id,pid),0);
-const houseRemain=(pid=S.pid)=>S.cats.reduce((a,c)=>a+remain(c.id,pid),0);
-const houseCount=(pid=S.pid)=>S.cats.reduce((a,c)=>a+rowsOf(c.id,pid).length,0);
+const houseSpent=(pid=S.pid)=>catsOf(pid).reduce((a,c)=>a+spent(c.id,pid),0);
+const houseNeed=(pid=S.pid)=>catsOf(pid).reduce((a,c)=>a+need(c.id,pid),0);
+const houseRemain=(pid=S.pid)=>catsOf(pid).reduce((a,c)=>a+remain(c.id,pid),0);
+const houseCount=(pid=S.pid)=>catsOf(pid).reduce((a,c)=>a+rowsOf(c.id,pid).length,0);
 const sortedRows=cid=>[...rowsOf(cid)].sort((a,b)=>(a.date||"").localeCompare(b.date||"")||(a.created||0)-(b.created||0));
 const docKey=(pid,cid)=>pid==="main"?cid:pid+"__"+cid;
 
 /* ---------- lưu trên máy ---------- */
 const LS_OLD="soxaynha-local",LS="soxaynha-v2",LS_CUR="soxaynha-current",LS_SHEET="soxaynha-sheet";
 function lsSave(){
-  try{localStorage.setItem(LS_CUR,S.pid);localStorage.setItem(LS,JSON.stringify({projects:S.projects,data:S.all,cats:S.cats,budget:S.budget}))}catch(e){}
+  try{localStorage.setItem(LS_CUR,S.pid);localStorage.setItem(LS,JSON.stringify({projects:S.projects,data:S.all,catsBy:S.catsBy,budget:S.budget}))}catch(e){}
 }
 function lsLoad(){
   try{
     const d=JSON.parse(localStorage.getItem(LS)||"null");
     if(d&&Array.isArray(d.projects)&&d.projects.length){
       S.projects=d.projects;S.all=d.data||{};S.budget=d.budget||{};
-      if(Array.isArray(d.cats)&&d.cats.length)S.cats=d.cats;
+      if(d.catsBy)S.catsBy=d.catsBy;
+      else if(Array.isArray(d.cats)&&d.cats.length)d.projects.forEach(p=>S.catsBy[p.id]=cloneCats(d.cats)); // bản cũ: hạng mục dùng chung
     }else{
       const o=JSON.parse(localStorage.getItem(LS_OLD)||"null");
       if(o){S.all={main:o.cats||{}};S.projects=[{id:"main",name:o.project||"Dự án của tôi"}]}
@@ -400,15 +405,22 @@ async function persist(k,get){
 }
 const saveRows=(cid,pid=S.pid)=>persist(docKey(pid,cid),()=>({rows:S.all[pid][cid]}));
 const saveBudget=(pid=S.pid)=>persist(docKey(pid,"phai-chi"),()=>({values:S.budget[pid]||{}}));
-const saveCats=()=>persist("cats",()=>S.cats.map(({id,name,color})=>({id,name,color})));
+// dự án "main" giữ khóa "cats" như cũ, dự án khác dùng "<id>__cats"
+const saveCats=(pid=S.pid)=>persist(docKey(pid,"cats"),()=>cloneCats(catsOf(pid)));
 let projT;
 function saveProjects(delay=600){clearTimeout(projT);projT=setTimeout(()=>persist("projects",()=>S.projects.map(({id,name})=>({id,name}))),delay)}
 
 function applyDocs(docs){
-  if(Array.isArray(docs.cats)&&docs.cats.length&&!saving.cats)S.cats=docs.cats.map(c=>({id:c.id,name:c.name,color:c.color}));
   if(Array.isArray(docs.projects)&&docs.projects.length&&!saving.projects)S.projects=docs.projects.map(p=>({id:p.id,name:p.name}));
+  // bản cũ chỉ có 1 danh sách "cats" dùng chung: dự án nào chưa có danh sách riêng thì chép từ đó
+  const legacy=Array.isArray(docs.cats)&&docs.cats.length?docs.cats:null;
+  S.projects.forEach(p=>{
+    const k=docKey(p.id,"cats");if(saving[k])return;
+    if(Array.isArray(docs[k])&&docs[k].length)S.catsBy[p.id]=cloneCats(docs[k]);
+    else if(legacy)S.catsBy[p.id]=cloneCats(legacy);
+  });
   for(const k in docs){
-    if(k==="projects"||k==="cats"||k==="files"||saving[k])continue;
+    if(k==="projects"||k==="cats"||k.endsWith("__cats")||k==="files"||saving[k])continue;
     const [pid,cid]=k.includes("__")?k.split("__"):["main",k];
     ensureProj(pid);
     if(cid==="phai-chi")S.budget[pid]={...((docs[k]&&docs[k].values)||{})};
@@ -432,16 +444,18 @@ async function startSheet(){
   try{
     const docs=await sheetGet();
     if(!Object.keys(docs).length){
-      const set=[{key:"projects",value:S.projects.map(({id,name})=>({id,name}))},{key:"cats",value:S.cats}];
+      const set=[{key:"projects",value:S.projects.map(({id,name})=>({id,name}))}];
       S.projects.forEach(p=>{
-        S.cats.forEach(c=>{const rows=S.all[p.id][c.id];if(rows.length)set.push({key:docKey(p.id,c.id),value:{rows}})});
+        set.push({key:docKey(p.id,"cats"),value:cloneCats(catsOf(p.id))});
+        catsOf(p.id).forEach(c=>{const rows=S.all[p.id][c.id];if(rows.length)set.push({key:docKey(p.id,c.id),value:{rows}})});
         if(Object.keys(S.budget[p.id]||{}).length)set.push({key:docKey(p.id,"phai-chi"),value:{values:S.budget[p.id]}});
       });
       await sheetPost({set});
-      if(set.length>2)toast("Đã chuyển dữ liệu trên máy này lên Google Sheets.");
+      if(set.length>1+S.projects.length)toast("Đã chuyển dữ liệu trên máy này lên Google Sheets.");
     }else{
       sheetLast=JSON.stringify(docs);applyDocs(docs);lsSave();
-      if(!Array.isArray(docs.cats))saveCats();
+      // tách hạng mục dùng chung (bản cũ) thành danh sách riêng cho từng dự án
+      S.projects.forEach(p=>{const k=docKey(p.id,"cats");if(!Array.isArray(docs[k])||!docs[k].length)saveCats(p.id)});
     }
     setStatus("ok","Đã đồng bộ");render();
   }catch(e){if(!TOKEN)return;setStatus("err","Mất kết nối");toast(e.message||"Không tải được dữ liệu từ Google Sheets.")}
@@ -538,7 +552,7 @@ function remCell(nd,sp){
 function renderCat(){
   const c=catOf(S.cat)||S.cats[0];S.cat=c.id;
   const list=sortedRows(c.id),sp=spent(c.id),nd=need(c.id);
-  const empty=S.projects.every(p=>!rowsOf(c.id,p.id).length);
+  const empty=!rowsOf(c.id).length&&S.cats.length>1;
   $("#main").innerHTML=`<div class="catwrap">
     <aside class="side"><div class="side-h">Hạng mục chi</div>
       <ul>${S.cats.map(x=>`<li><button data-act="openCat" data-id="${esc(x.id)}" aria-current="${x.id===c.id}"><span class="sw" style="background:${esc(x.color)}"></span><span class="nm">${esc(x.name)}</span><span class="am">${short(spent(x.id))}</span></button></li>`).join("")}</ul>
@@ -626,13 +640,13 @@ function renderSettings(){
       </div>
     </section>
     <section class="panel">
-      <div class="ph"><div><h2>Hạng mục chi</h2><div class="meta">Đổi tên, sắp xếp, thêm hoặc xóa hạng mục. Áp dụng cho tất cả dự án.</div></div>
+      <div class="ph"><div><h2>Hạng mục chi</h2><div class="meta">Hạng mục của dự án “${esc(curProj().name)}”. Sửa ở đây không ảnh hưởng các dự án khác.</div></div>
         <div class="actions"><button class="btn pri" data-act="addCat">${ICON.plus}Thêm</button></div></div>
-      <div class="set-body"><ul class="catlist">${S.cats.map((c,i)=>{const used=S.projects.some(p=>rowsOf(c.id,p.id).length);
+      <div class="set-body"><ul class="catlist">${S.cats.map((c,i)=>{const used=rowsOf(c.id).length>0||S.cats.length<2;
         return`<li><span class="sw" style="background:${esc(c.color)}"></span><input class="f-in" data-catname="${esc(c.id)}" value="${esc(c.name)}" maxlength="60" aria-label="Tên hạng mục">
         <span class="actions" style="gap:2px;flex-wrap:nowrap"><button class="rowbtn" data-act="catUp" data-id="${esc(c.id)}" title="Lên"${i?"":" disabled"}>${ICON.arrowU}</button><button class="rowbtn" data-act="catDown" data-id="${esc(c.id)}" title="Xuống"${i<S.cats.length-1?"":" disabled"}>${ICON.arrowD}</button>
         <button class="rowbtn" data-act="delCat" data-id="${esc(c.id)}" title="${used?"Còn khoản chi, chưa xóa được":"Xóa"}"${used?" disabled":""}>${ICON.trash}</button></span></li>`}).join("")}</ul>
-        <p class="hint">Chỉ xóa được hạng mục chưa có khoản chi nào ở tất cả dự án.</p></div>
+        <p class="hint">Chỉ xóa được hạng mục chưa có khoản chi nào. Mỗi dự án cần ít nhất 1 hạng mục.</p></div>
     </section>
     <section class="panel">
       <div class="ph"><div><h2>Sao lưu</h2><div class="meta">Tải file Excel gồm bảng tổng hợp và từng hạng mục của dự án đang chọn.</div></div></div>
@@ -663,6 +677,12 @@ function renderDialog(err){
     <div class="row2"><label>Ngày<input class="f-in" type="date" id="dDate" value="${esc(r.date)}"></label>
     <label>Số tiền<input class="f-in money" id="dAmt" inputmode="numeric" value="${fmt(r.amount)}"></label></div>
     <button type="button" class="btn danger" data-act="expDel" style="align-self:flex-start">${ICON.trash}${d.confirm?"Bấm lần nữa để xóa":"Xóa khoản chi này"}</button>`}
+  else if(d.type==="proj")body=`<h3>Thêm dự án</h3>
+    <label>Tên dự án<input class="f-in" id="dName" maxlength="80" placeholder="Ví dụ: Nhà 12 Lê Lợi"></label>
+    <label>Hạng mục<select class="f-in" id="dFrom">${S.projects.map(p=>`<option value="${esc(p.id)}"${p.id===S.pid?" selected":""}>Chép từ dự án: ${esc(p.name||"Chưa đặt tên")} (${catsOf(p.id).length} hạng mục)</option>`).join("")}
+      <option value="__default">Danh sách mặc định (${DEFAULT_CATS.length} hạng mục xây dựng)</option></select></label>
+    <label style="flex-direction:row;align-items:center;gap:8px;font-weight:500"><input type="checkbox" id="dBud"> Chép cả số “Tổng phải chi” của từng hạng mục</label>
+    <p class="hint">Chỉ chép tên hạng mục, không chép khoản chi. Sau khi tạo, thêm, sửa hay xóa hạng mục ở dự án mới sẽ không ảnh hưởng dự án cũ.</p>`;
   else if(d.type==="pin")body=`<h3>🔑 Đổi mã PIN</h3>
     <label>Mã PIN hiện tại<input class="f-in" id="pO" type="password" inputmode="numeric" maxlength="6"></label>
     <label>Mã PIN mới (6 số)<input class="f-in" id="pN" type="password" inputmode="numeric" maxlength="6"></label>
@@ -675,7 +695,7 @@ function renderDialog(err){
   const danger=d.type==="delProj"||d.type==="delCat"||d.type==="delUser";
   $("#overlay").innerHTML=`<div class="ov" id="ovBg"><form class="dlg" id="dlgForm" role="dialog" aria-modal="true" autocomplete="off">${body}
     ${err?`<p class="err">${esc(err)}</p>`:""}
-    <div class="btns"><button type="button" class="btn ghost" data-act="dlgClose">Hủy</button><button type="submit" class="btn ${danger?"danger":"pri"}">${danger?"Xóa":d.type==="exp"?"Thêm khoản chi":d.type==="cat"?"Thêm hạng mục":"Lưu"}</button></div></form></div>`;
+    <div class="btns"><button type="button" class="btn ghost" data-act="dlgClose">Hủy</button><button type="submit" class="btn ${danger?"danger":"pri"}">${danger?"Xóa":d.type==="exp"?"Thêm khoản chi":d.type==="cat"?"Thêm hạng mục":d.type==="proj"?"Tạo dự án":"Lưu"}</button></div></form></div>`;
   const f=$("#dDesc")||$("#dName")||$("#pO")||$("#uN");if(f){f.focus();if(f.value)f.select()}
 }
 async function loadUsers(){try{USERS=await call("users");if(S.view==="settings"&&!S.dialog)render()}catch(e){toast(e.message)}}
@@ -697,13 +717,18 @@ $("#overlay").addEventListener("submit",e=>{
     if(S.cats.some(c=>c.name===name&&c.id!==d.id))return renderDialogKeep("Đã có hạng mục tên này.");
     if(d.type==="cat"){
       const c={id:"c-"+uid(),name,color:COLORS[S.cats.length%COLORS.length]};
-      S.cats.push(c);S.projects.forEach(p=>ensureProj(p.id));S.cat=c.id;S.view="cat";toast("Đã thêm hạng mục "+name);
+      S.cats.push(c);ensureProj(S.pid);S.cat=c.id;S.view="cat";toast("Đã thêm hạng mục "+name);
     }else{catOf(d.id).name=name;toast("Đã đổi tên.")}
     saveCats();closeDialog();render();
   }else if(d.type==="delProj")deleteProj();
   else if(d.type==="delCat"){
+    if(S.cats.length<2||rowsOf(d.id).length){closeDialog();return toast("Không xóa được hạng mục này.")}
     S.cats=S.cats.filter(c=>c.id!==d.id);if(S.cat===d.id)S.cat=S.cats[0].id;
     saveCats();closeDialog();toast("Đã xóa hạng mục.");render();
+  }else if(d.type==="proj"){
+    const name=$("#dName").value.trim();
+    if(!name)return renderDialogKeep("Nhập tên dự án.");
+    addProj(name,$("#dFrom").value,$("#dBud").checked);
   }else if(d.type==="editExp"){
     const r=rowsOf(S.cat).find(x=>x.id===d.id),desc=$("#dDesc").value.trim(),amount=parseMoney($("#dAmt").value);
     if(!desc)return renderDialogKeep("Nhập nội dung việc chi.");
@@ -731,18 +756,30 @@ $("#overlay").addEventListener("click",e=>{if(e.target.id==="ovBg")closeDialog()
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&S.dialog)closeDialog()});
 
 /* ---------- dự án ---------- */
-function switchProj(id){S.pid=id;ensureProj(id);S.editing=null;S.confirmDel=null;lsSave();render()}
-function addProj(){
-  const id=uid();S.projects.push({id,name:"Dự án "+(S.projects.length+1)});ensureProj(id);saveProjects(0);switchProj(id);
-  const n=$("#projName");n.focus();n.select();toast("Đã thêm dự án mới. Gõ tên dự án ở ô phía trên.");
+function switchProj(id){
+  S.pid=id;ensureProj(id);S.editing=null;S.confirmDel=null;
+  if(!catOf(S.cat))S.cat=S.cats[0].id;
+  if(S.listCat&&!catOf(S.listCat))S.listCat="";
+  lsSave();render();
+}
+function addProj(name,from,copyBudget){
+  const id=uid(),fromDefault=from==="__default"||!S.projects.some(p=>p.id===from);
+  S.projects.push({id,name});
+  // chép riêng một bản danh sách hạng mục: sửa dự án mới không làm đổi dự án cũ
+  S.catsBy[id]=cloneCats(fromDefault?DEFAULT_CATS:catsOf(from));
+  ensureProj(id);
+  if(copyBudget&&!fromDefault)S.budget[id]={...(S.budget[from]||{})};
+  closeDialog();
+  saveCats(id);if(copyBudget&&!fromDefault)saveBudget(id);saveProjects(0);
+  switchProj(id);toast("Đã tạo dự án "+name+".");
 }
 async function deleteProj(){
   const id=S.pid,name=curProj().name,rest=S.projects.filter(p=>p.id!==id);
   if(mode==="sheet"){
-    try{await sheetPost({del:[...S.cats.map(c=>docKey(id,c.id)),docKey(id,"phai-chi")],set:[{key:"projects",value:rest.map(({id,name})=>({id,name}))}]})}
+    try{await sheetPost({del:[...S.cats.map(c=>docKey(id,c.id)),docKey(id,"phai-chi"),docKey(id,"cats")],set:[{key:"projects",value:rest.map(({id,name})=>({id,name}))}]})}
     catch(e){toast("Không xóa được dự án này. Kiểm tra kết nối mạng.");return}
   }
-  S.projects=rest;delete S.all[id];delete S.budget[id];closeDialog();switchProj(rest[0].id);toast("Đã xóa "+name);
+  S.projects=rest;delete S.all[id];delete S.budget[id];delete S.catsBy[id];closeDialog();switchProj(rest[0].id);toast("Đã xóa "+name);
 }
 
 /* ---------- Excel ---------- */
@@ -833,7 +870,7 @@ document.addEventListener("click",async e=>{
     case"addCat":openDialog({type:"cat"});break;
     case"renameCat":openDialog({type:"renameCat",id:S.cat});break;
     case"delCat":openDialog({type:"delCat",id:t.dataset.id||S.cat});break;
-    case"addProj":addProj();break;
+    case"addProj":openDialog({type:"proj"});break;
     case"delProj":openDialog({type:"delProj"});break;
     case"dlgClose":closeDialog();break;
     case"openCat":S.cat=t.dataset.id;S.view="cat";S.editing=null;S.confirmDel=null;render();window.scrollTo(0,0);break;
