@@ -9,6 +9,7 @@
 <meta name="theme-color" content="#1C1C1F">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="manifest" href="manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap">
@@ -160,6 +161,21 @@ tfoot .lbl{font-size:13px;letter-spacing:.06em;text-transform:uppercase}
 .dlg .btns{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .dlg .err{color:var(--red);font-size:13px;margin:0}
 .dlg p{margin:0}
+.login{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 16px max(16px,env(safe-area-inset-left,0px));overflow:auto}
+.login-card{width:100%;max-width:380px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:28px 24px;display:flex;flex-direction:column;gap:14px}
+.login-card .logo{width:64px;height:64px;border-radius:16px;margin:0 auto}
+.login-card h1{margin:0;text-align:center;color:var(--orange);font-size:26px;font-weight:800}
+.login-card .hint{text-align:center;margin:0}
+.login-card .small{font-size:12px}
+.login-card label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);font-weight:600}
+.login-card .pin{letter-spacing:.4em;font-size:18px;text-align:center}
+.login-card .btn{padding:11px;font-size:15px}
+.login-card .err{color:var(--red);font-size:13px;margin:0;min-height:1em;text-align:center}
+.users{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.users li{display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--panel-2);border-radius:8px}
+.users li .who{flex:1;min-width:0}
+.users li .who small{display:block;color:var(--muted)}
+.tag{font-size:11px;font-weight:700;color:var(--orange);border:1px solid var(--orange);border-radius:999px;padding:1px 7px;margin-left:6px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:8px;font-size:13.5px;font-weight:600;z-index:60;max-width:calc(100% - 32px)}
 
 @media (max-width:1050px){
@@ -226,6 +242,7 @@ tfoot .lbl{font-size:13px;letter-spacing:.06em;text-transform:uppercase}
       <button class="btn" data-act="addProj" id="btnAddProj"></button>
       <button class="btn" data-act="delProj" id="btnDelProj"></button>
       <span class="pill" id="status"><i></i><span>Đang tải…</span></span>
+      <button class="btn" data-act="account" id="btnMe" hidden></button>
       <button class="btn pri" data-act="addExp" id="btnAddExp"></button>
     </div>
   </div>
@@ -234,9 +251,22 @@ tfoot .lbl{font-size:13px;letter-spacing:.06em;text-transform:uppercase}
 
 <main class="wrap" id="main"></main>
 <div id="overlay"></div>
+<div class="login" id="login" hidden>
+  <form class="login-card" id="loginForm" autocomplete="off">
+    <span id="lgLogo"></span>
+    <h1>Sổ Thu Chi</h1>
+    <p class="hint">Đăng nhập để xem và ghi số liệu chung.</p>
+    <label>Tên đăng nhập<input class="f-in" id="lgU" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ví dụ: khang"></label>
+    <label>Mã PIN (6 số)<input class="f-in pin" id="lgP" type="password" inputmode="numeric" maxlength="6" placeholder="••••••"></label>
+    <p class="err" id="lgErr"></p>
+    <button class="btn pri" id="lgBtn" type="submit">Đăng nhập</button>
+    <p class="hint small">Quên mã PIN? Người dùng thường nhờ Chủ đặt lại trong Cài đặt. Chủ mở Google Sheet → menu 📒 Sổ Thu Chi → Tạo / đặt lại tài khoản Chủ.</p>
+  </form>
+</div>
 <div id="toastHost"></div>
 <input type="file" id="xlsxIn" accept=".xlsx,.xls,.csv" hidden>
 
+<script src="config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 /* ---------- dữ liệu mặc định ---------- */
@@ -278,7 +308,8 @@ const ICON={
 /* ---------- trạng thái ---------- */
 const S={projects:[{id:"main",name:"Dự án của tôi"}],pid:"main",cats:DEFAULT_CATS.map(c=>({...c})),all:{},budget:{},
   view:"overview",cat:"cong-thau",editing:null,confirmDel:null,listCat:"",q:"",dialog:null};
-let mode="local",sheetUrl=null,sheetLast="",pollT=null;
+const API_URL=String(window.SOTHUCHI_API||"").trim();
+let mode="local",sheetLast="",pollT=null,USERS=null;
 const saving={},dirty={};
 
 const $=s=>document.querySelector(s);
@@ -334,16 +365,24 @@ function lsLoad(){
   if(!catOf(S.cat))S.cat=S.cats[0].id;
 }
 
-/* ---------- đồng bộ Google Sheets ---------- */
-const validSheet=u=>/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u);
-async function sheetGet(url=sheetUrl){
-  const r=await fetch(url+"?t="+Date.now(),{cache:"no-store"});const j=await r.json();
-  if(!j.ok)throw new Error(j.error||"error");return j.docs||{};
+/* ---------- máy chủ Google Sheets (link ghi trong config.js, đăng nhập bằng tên + mã PIN) ---------- */
+const LS_TOK="sothuchi-token",LS_USER="sothuchi-user";
+const lsGet=k=>{try{return localStorage.getItem(k)||""}catch(e){return""}};
+const lsSet=(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}};
+let TOKEN=lsGet(LS_TOK),ME=null;
+function rpc(action,payload){
+  return fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action,token:TOKEN,payload:payload||{}})})
+    .then(r=>r.ok?r.json():{err:"Máy chủ báo lỗi "+r.status+". Thử lại sau ít phút."},()=>({err:"Mất kết nối tới máy chủ. Kiểm tra mạng rồi thử lại."}))
+    .then(r=>r||{err:"Máy chủ không trả lời."},()=>({err:"Máy chủ trả về dữ liệu lạ. Kiểm tra lại link trong config.js."}));
 }
-async function sheetPost(body){
-  const r=await fetch(sheetUrl,{method:"POST",body:JSON.stringify(body)});const j=await r.json();
-  if(!j.ok)throw new Error(j.error||"error");return j;
+async function call(action,payload){
+  const r=await rpc(action,payload);
+  if(r.auth){TOKEN="";lsSet(LS_TOK,"");ME=null;clearInterval(pollT);showLogin(r.err);throw new Error(r.err)}
+  if(r.err)throw new Error(r.err);
+  return r.data;
 }
+const sheetGet=async()=>{const d=await call("get");if(d.me)ME=d.me;return d.docs||{}};
+const sheetPost=body=>call("save",body);
 async function persist(k,get){
   lsSave();
   if(mode!=="sheet")return;
@@ -383,7 +422,7 @@ async function pullSheet(){
   }catch(e){setStatus("err","Mất kết nối")}
 }
 async function startSheet(){
-  mode="sheet";lsLoad();render();setStatus("busy","Đang tải…");
+  mode="sheet";$("#login").hidden=true;lsLoad();render();setStatus("busy","Đang tải…");
   try{
     const docs=await sheetGet();
     if(!Object.keys(docs).length){
@@ -399,13 +438,38 @@ async function startSheet(){
       if(!Array.isArray(docs.cats))saveCats();
     }
     setStatus("ok","Đã đồng bộ");render();
-  }catch(e){setStatus("err","Mất kết nối");toast("Không tải được dữ liệu từ Google Sheets. Kiểm tra mạng hoặc link kết nối.")}
+  }catch(e){if(!TOKEN)return;setStatus("err","Mất kết nối");toast(e.message||"Không tải được dữ liệu từ Google Sheets.")}
   clearInterval(pollT);pollT=setInterval(pullSheet,15000);
 }
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")pullSheet()});
-/* Giữ link kết nối trên thanh địa chỉ để biểu tượng ở màn hình chính luôn mở đúng sổ */
-function setHash(u){try{history.replaceState(null,"",location.pathname+location.search+(u?"#ket-noi="+encodeURIComponent(u):""))}catch(e){}}
-const shareLink=()=>location.origin+location.pathname+"#ket-noi="+encodeURIComponent(sheetUrl);
+
+/* ---------- đăng nhập ---------- */
+function showLogin(msg){
+  mode="login";closeDialog();setStatus("","Chưa đăng nhập");
+  const box=$("#login");box.hidden=false;
+  $("#lgErr").textContent=msg&&!/hết hạn/.test(msg)?msg:"";
+  $("#lgU").value=lsGet(LS_USER);$("#lgP").value="";
+  setTimeout(()=>($("#lgU").value?$("#lgP"):$("#lgU")).focus(),50);
+}
+$("#loginForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const un=$("#lgU").value.trim().toLowerCase(),pin=$("#lgP").value.trim(),err=$("#lgErr"),btn=$("#lgBtn");
+  if(!un){err.textContent="Nhập tên đăng nhập";return}
+  if(!/^\d{6}$/.test(pin)){err.textContent="Mã PIN gồm đúng 6 chữ số";return}
+  err.textContent="";btn.disabled=true;btn.textContent="Đang đăng nhập…";
+  const r=await rpc("login",{username:un,pin});
+  btn.disabled=false;btn.textContent="Đăng nhập";
+  if(r.err){err.textContent=r.err;$("#lgP").select();return}
+  TOKEN=r.data.token;lsSet(LS_TOK,TOKEN);lsSet(LS_USER,un);ME=r.data.me;$("#lgP").value="";
+  startSheet();
+});
+async function logout(){
+  try{await rpc("logout")}catch(e){}
+  TOKEN="";ME=null;lsSet(LS_TOK,"");clearInterval(pollT);
+  try{localStorage.removeItem(LS)}catch(e){}  // xóa bản lưu tạm trên máy khi đăng xuất
+  S.projects=[{id:"main",name:"Dự án của tôi"}];S.all={};S.budget={};S.pid="main";
+  showLogin();
+}
 
 /* ---------- đầu trang ---------- */
 const TABS=[["overview","Tổng quan","grid"],["cat","Hạng mục","folder"],["list","Khoản chi","list"],["settings","Cài đặt","gear"]];
@@ -415,6 +479,7 @@ function renderHeader(){
   $("#projSub").textContent=`${S.cats.length} hạng mục · ${houseCount()} khoản chi · ${S.projects.length} dự án`;
   $("#projSel").innerHTML=S.projects.map(x=>`<option value="${esc(x.id)}"${x.id===S.pid?" selected":""}>${esc(x.name||"Chưa đặt tên")}</option>`).join("");
   $("#btnDelProj").disabled=S.projects.length<2;
+  const me=$("#btnMe");me.hidden=!ME;if(ME)me.textContent="👤 "+ME.name;
   $("#tabs").innerHTML=TABS.map(([id,l,ic])=>`<button class="tab" role="tab" data-tab="${id}" aria-selected="${S.view===id}">${ICON[ic]}${l}</button>`).join("");
 }
 
@@ -537,18 +602,21 @@ function renderList(){
 
 /* ---------- cài đặt ---------- */
 function renderSettings(){
-  const on=mode==="sheet";
+  const on=mode==="sheet"&&ME;
+  if(on&&ME.isOwner&&!USERS)loadUsers();
   $("#main").innerHTML=`<div class="set-grid">
     <section class="panel">
-      <div class="ph"><div><h2>Đồng bộ Google Sheets</h2><div class="meta">${on?"Đang kết nối: máy tính, điện thoại và người cùng dùng thấy chung số liệu.":"Chưa kết nối: số liệu chỉ lưu trên máy này."}</div></div></div>
+      <div class="ph"><div><h2>Tài khoản</h2><div class="meta">${on?"Số liệu lưu trên Google Sheets, mọi máy đăng nhập đều thấy chung.":"Chưa nối với Google Sheets: số liệu chỉ lưu trên máy này."}</div></div></div>
       <div class="set-body">${on?`
-        <p class="hint">Mở link dưới đây trên điện thoại hoặc gửi cho người cùng làm để dùng chung số liệu. Chỉ gửi cho người bạn tin tưởng: ai có link đều xem và sửa được.</p>
-        <input class="f-in" id="shareLink" readonly value="${esc(shareLink())}">
-        <div class="actions"><button class="btn pri" data-act="sheetCopy">${ICON.copy}Sao chép link</button><button class="btn danger" data-act="sheetOff">Ngắt kết nối trên máy này</button></div>`
-      :`<p class="hint">Dán link Ứng dụng web lấy từ Google Apps Script (có dạng https://script.google.com/macros/s/…/exec).</p>
-        <input class="f-in" id="sheetIn" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
-        <p class="hint t-red" id="sheetErr" hidden></p>
-        <div class="actions"><button class="btn pri" data-act="sheetOn">${ICON.sheet}Kết nối</button></div>`}
+        <p>Đang đăng nhập: <b>${esc(ME.name)}</b> <span class="t-muted">(${esc(ME.username)})</span>${ME.isOwner?`<span class="tag">Chủ</span>`:""}</p>
+        <p class="hint">Máy mới chỉ cần mở <b>${esc(location.host+location.pathname)}</b> rồi đăng nhập bằng tên và mã PIN.</p>
+        <div class="actions"><button class="btn" data-act="pin">🔑 Đổi mã PIN</button><button class="btn danger" data-act="logout">Đăng xuất</button></div>
+        ${ME.isOwner?`<h3 style="margin:8px 0 0;font-size:16px">Người dùng</h3>
+        ${USERS?`<ul class="users">${USERS.map(u=>`<li><div class="who"><b>${esc(u.name)}</b>${u.isOwner?`<span class="tag">Chủ</span>`:""}<small>${esc(u.username)}</small></div>
+          ${u.isOwner?"":`<button class="rowbtn" data-act="editUser" data-id="${esc(u.id)}" title="Sửa">${ICON.edit}</button><button class="rowbtn" data-act="delUser" data-id="${esc(u.id)}" title="Xóa">${ICON.trash}</button>`}</li>`).join("")}</ul>`:`<p class="hint">Đang tải…</p>`}
+        <div class="actions"><button class="btn pri" data-act="addUser">${ICON.plus}Thêm người dùng</button></div>
+        <p class="hint">Người dùng thêm ở đây được xem và ghi số liệu. Chỉ Chủ quản lý được người dùng.</p>`:""}`
+      :`<p class="hint">Để dùng chung trên nhiều máy: dán link Ứng dụng web của Google Apps Script vào file <b>config.js</b> trên GitHub, rồi tạo tài khoản Chủ trong Google Sheet (menu 📒 Sổ Thu Chi).</p>`}
       </div>
     </section>
     <section class="panel">
@@ -583,11 +651,25 @@ function renderDialog(err){
   else if(d.type==="delProj")body=`<h3>Xóa dự án “${esc(curProj().name)}”?</h3>
     <p class="hint">Toàn bộ ${houseCount()} khoản chi và số phải chi của dự án này sẽ bị xóa, không khôi phục được. Nên bấm “Xuất Excel” để sao lưu trước.</p>`;
   else if(d.type==="delCat")body=`<h3>Xóa hạng mục “${esc(catOf(d.id).name)}”?</h3><p class="hint">Hạng mục này chưa có khoản chi nào.</p>`;
-  const danger=d.type==="delProj"||d.type==="delCat";
+  else if(d.type==="pin")body=`<h3>🔑 Đổi mã PIN</h3>
+    <label>Mã PIN hiện tại<input class="f-in" id="pO" type="password" inputmode="numeric" maxlength="6"></label>
+    <label>Mã PIN mới (6 số)<input class="f-in" id="pN" type="password" inputmode="numeric" maxlength="6"></label>
+    <label>Nhập lại mã PIN mới<input class="f-in" id="pN2" type="password" inputmode="numeric" maxlength="6"></label>`;
+  else if(d.type==="user"){const u=d.id&&USERS.find(x=>x.id===d.id);body=`<h3>${u?"Sửa người dùng":"Thêm người dùng"}</h3>
+    <label>Tên hiển thị<input class="f-in" id="uN" maxlength="40" placeholder="Ví dụ: Chị Lan" value="${esc(u?u.name:"")}"></label>
+    <label>Tên đăng nhập (viết liền, không dấu)<input class="f-in" id="uU" maxlength="30" autocapitalize="none" placeholder="ví dụ: lan" value="${esc(u?u.username:"")}"></label>
+    <label>${u?"Mã PIN mới (để trống = giữ mã cũ)":"Mã PIN 6 số"}<input class="f-in" id="uP" inputmode="numeric" maxlength="6" placeholder="${u?"••••••":"VD: 246810"}"></label>`}
+  else if(d.type==="delUser")body=`<h3>Xóa người dùng “${esc(USERS.find(x=>x.id===d.id).name)}”?</h3><p class="hint">Người này sẽ không đăng nhập được nữa. Số liệu họ đã ghi vẫn giữ nguyên.</p>`;
+  const danger=d.type==="delProj"||d.type==="delCat"||d.type==="delUser";
   $("#overlay").innerHTML=`<div class="ov" id="ovBg"><form class="dlg" id="dlgForm" role="dialog" aria-modal="true" autocomplete="off">${body}
     ${err?`<p class="err">${esc(err)}</p>`:""}
     <div class="btns"><button type="button" class="btn ghost" data-act="dlgClose">Hủy</button><button type="submit" class="btn ${danger?"danger":"pri"}">${danger?"Xóa":d.type==="exp"?"Thêm khoản chi":d.type==="cat"?"Thêm hạng mục":"Lưu"}</button></div></form></div>`;
-  const f=$("#dDesc")||$("#dName");if(f){f.focus();if(f.value)f.select()}
+  const f=$("#dDesc")||$("#dName")||$("#pO")||$("#uN");if(f){f.focus();if(f.value)f.select()}
+}
+async function loadUsers(){try{USERS=await call("users");if(S.view==="settings"&&!S.dialog)render()}catch(e){toast(e.message)}}
+async function dlgCall(action,payload,done){
+  const b=$("#dlgForm button[type=submit]");b.disabled=true;
+  try{await call(action,payload);closeDialog();done()}catch(e){if(S.dialog)renderDialogKeep(e.message)}
 }
 $("#overlay").addEventListener("submit",e=>{
   e.preventDefault();const d=S.dialog;if(!d)return;
@@ -610,7 +692,18 @@ $("#overlay").addEventListener("submit",e=>{
   else if(d.type==="delCat"){
     S.cats=S.cats.filter(c=>c.id!==d.id);if(S.cat===d.id)S.cat=S.cats[0].id;
     saveCats();closeDialog();toast("Đã xóa hạng mục.");render();
-  }
+  }else if(d.type==="pin"){
+    const o=$("#pO").value.trim(),n=$("#pN").value.trim(),n2=$("#pN2").value.trim();
+    if(!/^\d{6}$/.test(n))return renderDialogKeep("Mã PIN mới phải gồm đúng 6 chữ số.");
+    if(n!==n2)return renderDialogKeep("Hai lần nhập mã PIN mới không giống nhau.");
+    dlgCall("doiPin",{old:o,pin:n},()=>toast("Đã đổi mã PIN."));
+  }else if(d.type==="user"){
+    const p={id:d.id||"",name:$("#uN").value.trim(),username:$("#uU").value.trim().toLowerCase(),pin:$("#uP").value.trim()};
+    if(!p.name)return renderDialogKeep("Nhập tên hiển thị.");
+    if(!/^[a-z0-9._-]{2,30}$/.test(p.username))return renderDialogKeep("Tên đăng nhập chỉ gồm chữ không dấu, số, dấu chấm hoặc gạch, từ 2 ký tự.");
+    if((!d.id||p.pin)&&!/^\d{6}$/.test(p.pin))return renderDialogKeep("Mã PIN gồm đúng 6 chữ số.");
+    dlgCall("saveUser",p,()=>{toast(d.id?"Đã lưu.":"Đã thêm "+p.name+". Gửi họ link app, tên đăng nhập và mã PIN.");USERS=null;render()});
+  }else if(d.type==="delUser")dlgCall("delUser",{id:d.id},()=>{toast("Đã xóa người dùng.");USERS=null;render()});
 });
 function renderDialogKeep(err){
   const keep={};document.querySelectorAll("#dlgForm input,#dlgForm select").forEach(el=>keep[el.id]=el.value);
@@ -735,16 +828,12 @@ document.addEventListener("click",async e=>{
     case"rowYes":ensureProj(S.pid)[S.cat]=rowsOf(S.cat).filter(r=>r.id!==rid);S.confirmDel=null;saveRows(S.cat);render();toast("Đã xóa khoản chi.");break;
     case"catUp":case"catDown":{const i=S.cats.findIndex(c=>c.id===t.dataset.id),j=act==="catUp"?i-1:i+1;
       if(j<0||j>=S.cats.length)break;[S.cats[i],S.cats[j]]=[S.cats[j],S.cats[i]];saveCats();render();break}
-    case"sheetOn":{
-      const u=$("#sheetIn").value.trim(),err=$("#sheetErr");
-      const fail=m=>{err.textContent=m;err.hidden=false};
-      if(!validSheet(u))return fail("Link chưa đúng. Link phải bắt đầu bằng https://script.google.com/macros/s/ và kết thúc bằng /exec.");
-      t.disabled=true;t.lastChild.textContent="Đang kiểm tra…";
-      try{await sheetGet(u)}catch(x){t.disabled=false;t.lastChild.textContent="Kết nối";return fail("Không kết nối được. Kiểm tra lại bước Triển khai: “Người có quyền truy cập” phải là “Bất kỳ ai”.")}
-      sheetUrl=u;setHash(u);try{localStorage.setItem(LS_SHEET,u)}catch(x){}
-      await startSheet();toast("Đã kết nối Google Sheets.");break}
-    case"sheetCopy":try{await navigator.clipboard.writeText(shareLink());toast("Đã sao chép link.")}catch(x){$("#shareLink").select();toast("Bấm Ctrl+C để sao chép.")}break;
-    case"sheetOff":try{localStorage.removeItem(LS_SHEET)}catch(x){}sheetUrl=null;setHash(null);clearInterval(pollT);mode="local";setStatus("","Chỉ lưu trên máy này");render();toast("Đã ngắt kết nối. Dữ liệu vẫn còn trên Google Sheets.");break;
+    case"account":S.view="settings";render();window.scrollTo(0,0);break;
+    case"pin":openDialog({type:"pin"});break;
+    case"logout":logout();break;
+    case"addUser":openDialog({type:"user"});break;
+    case"editUser":openDialog({type:"user",id:t.dataset.id});break;
+    case"delUser":openDialog({type:"delUser",id:t.dataset.id});break;
   }
 });
 function commitEdit(){
@@ -787,12 +876,12 @@ $("#selIco").innerHTML=ICON.home;
 $("#btnAddProj").innerHTML=ICON.plus+"Dự án";
 $("#btnDelProj").innerHTML=ICON.trash+"Dự án";
 $("#btnAddExp").innerHTML=ICON.plus+`<span class="hide-m">Thêm khoản chi</span><span class="show-m">Khoản chi</span>`;
+$("#lgLogo").innerHTML=LOGO;
 (function boot(){
-  const m=location.hash.match(/^#ket-noi=(.+)$/);
-  if(m){const u=decodeURIComponent(m[1]);if(validSheet(u)){sheetUrl=u;try{localStorage.setItem(LS_SHEET,u)}catch(e){}}}
-  if(!sheetUrl)try{sheetUrl=localStorage.getItem(LS_SHEET)}catch(e){}
-  if(sheetUrl&&validSheet(sheetUrl)){setHash(sheetUrl);startSheet()}
-  else{sheetUrl=null;mode="local";lsLoad();setStatus("","Chỉ lưu trên máy này");render()}
+  // link cũ dạng #ket-noi=… không cần nữa
+  if(location.hash)try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
+  if(!API_URL){mode="local";lsLoad();setStatus("","Chỉ lưu trên máy này");render();return}
+  if(TOKEN)startSheet();else{lsLoad();render();showLogin()}
 })();
 </script>
 </body>
