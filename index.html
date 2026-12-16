@@ -124,6 +124,7 @@ tfoot .lbl{font-size:13px;letter-spacing:.06em;text-transform:uppercase}
 .confirm button.yes{background:var(--red);border-color:var(--red);color:#fff}
 .empty{padding:40px 18px;text-align:center;color:var(--muted)}
 .empty b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
+.c-date{white-space:nowrap}
 .chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--panel-2);white-space:nowrap}
 
 /* category view */
@@ -222,6 +223,10 @@ tfoot .lbl{font-size:13px;letter-spacing:.06em;text-transform:uppercase}
   table.ledger{min-width:0}
   table.ledger td,table.ledger th{padding:9px 8px}
   table.ledger .idx{width:28px}
+  /* điện thoại: bỏ cột nút, chạm vào dòng để sửa / xóa */
+  table.ledger .act{display:none}
+  table.ledger .c-date{font-size:12.5px;line-height:1.3;width:58px;white-space:normal}
+  table.ledger tr.tap{cursor:pointer}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -308,6 +313,7 @@ const ICON={
 /* ---------- trạng thái ---------- */
 const S={projects:[{id:"main",name:"Dự án của tôi"}],pid:"main",cats:DEFAULT_CATS.map(c=>({...c})),all:{},budget:{},
   view:"overview",cat:"cong-thau",editing:null,confirmDel:null,listCat:"",q:"",dialog:null};
+const APP_VER="16/12/2026 (3)";
 const API_URL=String(window.SOTHUCHI_API||"").trim();
 let mode="local",sheetLast="",pollT=null,USERS=null;
 const saving={},dirty={};
@@ -553,12 +559,12 @@ function renderCat(){
         <button class="btn pri" type="submit">${ICON.plus}Thêm</button>
       </form>
       <div class="tbl-wrap"><table class="ledger">
-        <thead><tr><th class="idx">#</th><th>Ngày</th><th>Việc chi</th><th class="r">Số tiền</th><th></th></tr></thead>
+        <thead><tr><th class="idx">#</th><th>Ngày</th><th>Việc chi</th><th class="r">Số tiền</th><th class="act"></th></tr></thead>
         <tbody id="rows">${list.length?list.map((r,i)=>rowHtml(r,i)).join(""):`<tr><td colspan="5"><div class="empty"><b>Chưa có khoản chi</b>Nhập ở dòng phía trên, hoặc bấm “Nhập Excel” nếu bạn đã có file với các cột Ngày, Việc chi, Số tiền.</div></td></tr>`}</tbody>
         <tfoot>
-          <tr><td></td><td class="lbl" colspan="2">Tổng đã chi</td><td class="r t-orange">${fmt(sp)}</td><td></td></tr>
-          <tr class="foot-need"><td></td><td class="lbl" colspan="2">Tổng phải chi</td><td class="r"><input class="num-in money" data-need="${esc(c.id)}" inputmode="numeric" placeholder="Nhập số phải chi" value="${nd?fmt(nd):""}" aria-label="Tổng phải chi"></td><td></td></tr>
-          <tr><td></td><td class="lbl" colspan="2">Còn phải chi</td><td class="r">${remCell(nd,sp)}</td><td></td></tr>
+          <tr><td></td><td class="lbl" colspan="2">Tổng đã chi</td><td class="r t-orange" colspan="2">${fmt(sp)}</td></tr>
+          <tr class="foot-need"><td></td><td class="lbl" colspan="2">Tổng phải chi</td><td class="r" colspan="2"><input class="num-in money" data-need="${esc(c.id)}" inputmode="numeric" placeholder="Nhập số phải chi" value="${nd?fmt(nd):""}" aria-label="Tổng phải chi"></td></tr>
+          <tr><td></td><td class="lbl" colspan="2">Còn phải chi</td><td class="r" colspan="2">${remCell(nd,sp)}</td></tr>
         </tfoot>
       </table></div>
     </section></div>`;
@@ -568,9 +574,9 @@ function rowHtml(r,i){
     <td><input class="cell-in" type="date" id="eDate" value="${esc(r.date)}" aria-label="Ngày"></td>
     <td><input class="cell-in" id="eDesc" value="${esc(r.desc)}" aria-label="Việc chi" maxlength="200"></td>
     <td class="r"><input class="cell-in money num" style="text-align:right" id="eAmt" inputmode="numeric" value="${fmt(r.amount)}" aria-label="Số tiền"></td>
-    <td class="r"><button class="rowbtn" data-act="rowSave" title="Lưu">${ICON.check}</button><button class="rowbtn" data-act="rowCancel" title="Hủy">${ICON.x}</button></td></tr>`;
-  return`<tr data-id="${esc(r.id)}"><td class="idx">${i+1}</td><td class="num t-muted" style="white-space:nowrap">${fmtDate(r.date)}</td><td>${esc(r.desc)}</td><td class="r amt">${fmt(r.amount)}</td>
-    <td class="r">${S.confirmDel===r.id?`<span class="confirm">Xóa?<button class="yes" data-act="rowYes">Xóa</button><button data-act="rowNo">Không</button></span>`
+    <td class="r act"><button class="rowbtn" data-act="rowSave" title="Lưu">${ICON.check}</button><button class="rowbtn" data-act="rowCancel" title="Hủy">${ICON.x}</button></td></tr>`;
+  return`<tr data-id="${esc(r.id)}" class="tap"><td class="idx">${i+1}</td><td class="num t-muted c-date">${fmtDate(r.date).replace(/\/(\d{4})$/,"/<wbr>$1")}</td><td>${esc(r.desc)}</td><td class="r amt">${fmt(r.amount)}</td>
+    <td class="r act">${S.confirmDel===r.id?`<span class="confirm">Xóa?<button class="yes" data-act="rowYes">Xóa</button><button data-act="rowNo">Không</button></span>`
     :`<button class="rowbtn" data-act="rowEdit" title="Sửa">${ICON.edit}</button><button class="rowbtn" data-act="rowDel" title="Xóa">${ICON.trash}</button>`}</td></tr>`;
 }
 
@@ -630,7 +636,8 @@ function renderSettings(){
     </section>
     <section class="panel">
       <div class="ph"><div><h2>Sao lưu</h2><div class="meta">Tải file Excel gồm bảng tổng hợp và từng hạng mục của dự án đang chọn.</div></div></div>
-      <div class="set-body"><div class="actions"><button class="btn" data-act="expAll">${ICON.dl}Xuất Excel tổng hợp</button></div></div>
+      <div class="set-body"><div class="actions"><button class="btn" data-act="expAll">${ICON.dl}Xuất Excel tổng hợp</button></div>
+        <p class="hint">Phiên bản app: ${APP_VER}</p></div>
     </section>
   </div>`;
 }
@@ -651,6 +658,11 @@ function renderDialog(err){
   else if(d.type==="delProj")body=`<h3>Xóa dự án “${esc(curProj().name)}”?</h3>
     <p class="hint">Toàn bộ ${houseCount()} khoản chi và số phải chi của dự án này sẽ bị xóa, không khôi phục được. Nên bấm “Xuất Excel” để sao lưu trước.</p>`;
   else if(d.type==="delCat")body=`<h3>Xóa hạng mục “${esc(catOf(d.id).name)}”?</h3><p class="hint">Hạng mục này chưa có khoản chi nào.</p>`;
+  else if(d.type==="editExp"){const r=rowsOf(S.cat).find(x=>x.id===d.id);body=`<h3>Sửa khoản chi</h3>
+    <label>Việc chi<input class="f-in" id="dDesc" maxlength="200" value="${esc(r.desc)}"></label>
+    <div class="row2"><label>Ngày<input class="f-in" type="date" id="dDate" value="${esc(r.date)}"></label>
+    <label>Số tiền<input class="f-in money" id="dAmt" inputmode="numeric" value="${fmt(r.amount)}"></label></div>
+    <button type="button" class="btn danger" data-act="expDel" style="align-self:flex-start">${ICON.trash}${d.confirm?"Bấm lần nữa để xóa":"Xóa khoản chi này"}</button>`}
   else if(d.type==="pin")body=`<h3>🔑 Đổi mã PIN</h3>
     <label>Mã PIN hiện tại<input class="f-in" id="pO" type="password" inputmode="numeric" maxlength="6"></label>
     <label>Mã PIN mới (6 số)<input class="f-in" id="pN" type="password" inputmode="numeric" maxlength="6"></label>
@@ -692,6 +704,12 @@ $("#overlay").addEventListener("submit",e=>{
   else if(d.type==="delCat"){
     S.cats=S.cats.filter(c=>c.id!==d.id);if(S.cat===d.id)S.cat=S.cats[0].id;
     saveCats();closeDialog();toast("Đã xóa hạng mục.");render();
+  }else if(d.type==="editExp"){
+    const r=rowsOf(S.cat).find(x=>x.id===d.id),desc=$("#dDesc").value.trim(),amount=parseMoney($("#dAmt").value);
+    if(!desc)return renderDialogKeep("Nhập nội dung việc chi.");
+    if(!amount)return renderDialogKeep("Nhập số tiền.");
+    if(r){r.desc=desc;r.amount=amount;r.date=$("#dDate").value;saveRows(S.cat)}
+    closeDialog();toast("Đã lưu.");render();
   }else if(d.type==="pin"){
     const o=$("#pO").value.trim(),n=$("#pN").value.trim(),n2=$("#pN2").value.trim();
     if(!/^\d{6}$/.test(n))return renderDialogKeep("Mã PIN mới phải gồm đúng 6 chữ số.");
@@ -804,7 +822,10 @@ function render(){
 
 /* ---------- sự kiện ---------- */
 document.addEventListener("click",async e=>{
-  const t=e.target.closest("[data-tab],[data-act]");if(!t||t.disabled)return;
+  const t=e.target.closest("[data-tab],[data-act]");
+  // điện thoại: chạm vào một dòng khoản chi để sửa / xóa
+  if(!t){const tr=e.target.closest("table.ledger tr.tap");if(tr&&innerWidth<=820)openDialog({type:"editExp",id:tr.dataset.id});return}
+  if(t.disabled)return;
   if(t.dataset.tab){S.view=t.dataset.tab;S.editing=null;S.confirmDel=null;render();window.scrollTo(0,0);return}
   const act=t.dataset.act,tr=t.closest("tr"),rid=tr&&tr.dataset.id;
   switch(act){
@@ -829,6 +850,8 @@ document.addEventListener("click",async e=>{
     case"catUp":case"catDown":{const i=S.cats.findIndex(c=>c.id===t.dataset.id),j=act==="catUp"?i-1:i+1;
       if(j<0||j>=S.cats.length)break;[S.cats[i],S.cats[j]]=[S.cats[j],S.cats[i]];saveCats();render();break}
     case"account":S.view="settings";render();window.scrollTo(0,0);break;
+    case"expDel":{const d=S.dialog;if(!d.confirm){const keep=[$("#dDesc").value,$("#dDate").value,$("#dAmt").value];d.confirm=true;renderDialog();[$("#dDesc").value,$("#dDate").value,$("#dAmt").value]=keep;break}
+      ensureProj(S.pid)[S.cat]=rowsOf(S.cat).filter(r=>r.id!==d.id);saveRows(S.cat);closeDialog();toast("Đã xóa khoản chi.");render();break}
     case"pin":openDialog({type:"pin"});break;
     case"logout":logout();break;
     case"addUser":openDialog({type:"user"});break;
@@ -856,7 +879,9 @@ document.addEventListener("input",e=>{
   if(t.id==="lq"){S.q=t.value;renderList()}
   if(t.dataset.need!==undefined){clearTimeout(needT);needT=setTimeout(()=>setNeed(t.dataset.need,t.value,true),400)}
 });
-/* Tổng phải chi: cập nhật "Còn phải chi" ngay khi đang gõ, giữ con trỏ trong ô */
+/* Tổng phải chi: cập nhật "Còn phải chi" ngay khi đang gõ, giữ con trỏ trong ô.
+   Safari trên iPhone không báo "change" khi ô bị định dạng lại lúc gõ, nên bắt thêm lúc rời ô. */
+document.addEventListener("focusout",e=>{const t=e.target;if(t.dataset&&t.dataset.need!==undefined)setNeed(t.dataset.need,t.value,false)});
 let needT;
 function setNeed(cid,raw,keepFocus){
   clearTimeout(needT);
